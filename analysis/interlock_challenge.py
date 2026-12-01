@@ -105,6 +105,9 @@ def main():
                                          "in the certified request (public, H2)")
     ap.add_argument("--ct-in", help="hex certified request ciphertext (public)")
     ap.add_argument("--ct-out", help="hex certified response ciphertext (public)")
+    ap.add_argument("--proof-out",
+                    help="write the proof here and keep it (the path must not "
+                         "exist), so that it can be verified again elsewhere")
     # Accepted and ignored. The sound path proves every token-layer, so there is
     # nothing for a verifier seed to select. It is declared so the one caller can
     # pass --seed unconditionally, and so this path never fails on an argument the
@@ -211,7 +214,8 @@ def main():
 
         keybind = "PENDING"
 
-    proof = pathlib.Path(tempfile.gettempdir()) / ("interlock_challenge_%d.json" % os.getpid())
+    proof = pathlib.Path(args.proof_out or pathlib.Path(tempfile.gettempdir())
+                         / ("interlock_challenge_%d.json" % os.getpid()))
     buf, old = io.StringIO(), sys.stdout
     sys.stdout = _Tee(old, buf)
     try:
@@ -290,10 +294,11 @@ def main():
                 print("[challenge] verifier %s: %s" % (stream, l[:180]), flush=True)
         print("[challenge] verifier rc=%d" % res.returncode, flush=True)
     print("[challenge] rust verifier: %s" % verify, flush=True)
-    try:
-        proof.unlink()                            # the proof never leaves this box
-    except OSError:
-        pass
+    if not args.proof_out:
+        try:
+            proof.unlink()                        # the proof never leaves this box
+        except OSError:
+            pass
 
     # (g) The proof ran on the response ids we were handed -- which handle_challenge
     # already bound to the certificate -- so a low U over those positions is a
