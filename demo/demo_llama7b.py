@@ -155,8 +155,8 @@ S          = 1 << SCALE_BITS
 #     "softmax[58]: c2 52255 out of [-2^15, 2^15); raise aux_chunk_width"
 # That value needs 18 bits, so 20 keeps two bits of headroom. Fail-safe: too
 # narrow asserts at prove time rather than producing a bad proof.
-AUX_CHUNK_WIDTH = 20                  # softmax aux table width (2^n entries)
-OUTPUT_WIDTH = 24                     # rescale range-table width; real range ±2^(OUTPUT_WIDTH-1)/S
+AUX_CHUNK_WIDTH = 24                  # softmax aux table width (2^n entries)
+OUTPUT_WIDTH = 26                     # rescale range-table width; real range ±2^(OUTPUT_WIDTH-1)/S
 EPS_REAL   = 1e-5                     # Llama rmsnorm epsilon
 EPS_INT    = round(EPS_REAL * S * S)  # ε at scale S²   (168 @ 2^12, 42 @ 2^11)
 Z_NONZERO_REAL = 40000 / 4096         # softmax non-zero exp region (~9.77·s_c)

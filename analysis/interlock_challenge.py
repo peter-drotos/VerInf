@@ -53,7 +53,7 @@ MODEL = os.environ.get("VERINF_MODEL", str(ROOT / "models/llama-3.2-1b"))
 # Calibrated fine-scale unexplained-information settings (same as demo/gate.py).
 # UI_LM_OW must match demo_llama7b.OUTPUT_WIDTH: the rescale range table is
 # named by width, so a mismatch creates a second 2^26 table and saves nothing.
-UI_LM_SOUT, UI_LM_OW, UI_S_C = 4096, 24, 1 << 18
+UI_LM_SOUT, UI_LM_OW, UI_S_C = 4096, 26, 1 << 18
 
 
 def _ids(s):
