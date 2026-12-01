@@ -108,6 +108,7 @@ def main():
     ap.add_argument("--proof-out",
                     help="write the proof here and keep it (the path must not "
                          "exist), so that it can be verified again elsewhere")
+    ap.add_argument("--ui-s-b", type=int, help="the bound's scale s_b (demo_llama7b.py's flag)")
     # Accepted and ignored. The sound path proves every token-layer, so there is
     # nothing for a verifier seed to select. It is declared so the one caller can
     # pass --seed unconditionally, and so this path never fails on an argument the
@@ -225,7 +226,7 @@ def main():
             ui_positions=sum_positions,
             ui_lm_sout=UI_LM_SOUT, ui_lm_ow=UI_LM_OW, ui_s_c=UI_S_C,
             engine=True, lazy_weights=True, dump_proof=str(proof),
-            pre_prove_hook=hook)
+            pre_prove_hook=hook, ui_s_b=args.ui_s_b)
     except Exception as e:                       # prover blew up -> honest FAIL
         sys.stdout = old
         print("[challenge] prover error: %s: %s" % (type(e).__name__, e), flush=True)
