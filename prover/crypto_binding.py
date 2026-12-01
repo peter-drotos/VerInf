@@ -46,10 +46,12 @@ slices the residual to the response before the LM head. A caller that skips the
 weld gets a sound key binding over tokens that are not tied to any forward pass,
 which is why the result line distinguishes OK from OK-NOWELD.
 """
+import hashlib
+
 from claims import EmbeddingLookupClaim
 from tape import WitnessTensor
 from token_binding import (_commit, aes_ctr_gadget, register_binding_tables,
-                           token_bytes)
+                           register_sha_tables, sha256_h2_gadget, token_bytes)
 from poseidon_gadget import poseidon_commit_gadget
 
 import poseidon_gl as _pg
@@ -94,7 +96,7 @@ def bind(tape, *, keymat, key_commit, streams, tables=None,
     """Add the full binding to `tape`.
 
     keymat      40 bytes: key(16) || iv_in(12) || iv_out(12)
-    key_commit  32 public bytes = Poseidon(keymat) (the H2 from the request)
+    key_commit  32 public bytes = SHA256(keymat) (the H2 from the request)
     streams     list of dicts, one per direction:
                   {"name": "in"|"out", "tokens": [ids], "ct": bytes, "iv": bytes}
     reveal_tokens  optional set of stream names whose token ids are additionally
@@ -105,7 +107,7 @@ def bind(tape, *, keymat, key_commit, streams, tables=None,
     Returns {"tok": {name: WitnessTensor}, "keymat_pool": ..., "n_claims": int}.
     """
     assert len(keymat) == KEYMAT_BYTES, "keymat must be %d bytes" % KEYMAT_BYTES
-    assert _pg.hash_bytes(keymat) == key_commit, \
+    assert hashlib.sha256(keymat).digest() == key_commit, \
         "keymat does not hash to key_commit -- the prover cannot satisfy B2"
     key, iv_in, iv_out = keymat[:16], keymat[16:28], keymat[28:40]
     assert iv_in != iv_out, "per-direction IVs must differ (CTR keystream reuse)"
@@ -115,19 +117,20 @@ def bind(tape, *, keymat, key_commit, streams, tables=None,
 
     tables = tables or register_binding_tables(tape, with_xor=True)
 
-    # ---- B2: Poseidon(keymat) == KEY_COMMIT -----------------------------
-    # The key material is committed ONCE, in natural byte order, and both the
-    # hash and the two cipher instances are pinned to that one vector. Poseidon
-    # rather than SHA-256: the statement is identical, but a field-native sponge
-    # costs ~46 claims where the bit-decomposed hash cost ~950 (and 92% of the
-    # binding's prove time). See prover/ref/poseidon_gl.py for why, and for the
-    # parameter caveat.
-    km_bytes = _commit(tape, "cb_km", list(keymat))
-    tape.range_word(km_bytes, tables["byte"])   # self-contained: bytes are bytes
-    poseidon_commit_gadget(tape, keymat, km_bytes, key_commit)
-    g_key = pool_gather(tape, km_bytes, "cb_km_key", list(range(16)))
-    g_iv = {"in": pool_gather(tape, km_bytes, "cb_km_ivin", list(range(16, 28))),
-            "out": pool_gather(tape, km_bytes, "cb_km_ivout", list(range(28, 40)))}
+    # ---- B2: SHA256(keymat) == KEY_COMMIT --------------------------------
+    # The SHA-256 gadget commits the key material ONCE, as the four
+    # byte-position strides of its message, and both cipher instances are
+    # pinned to those same bytes through one gather pool over the strides.
+    sha_tables = register_sha_tables(tape)
+    km_strides = sha256_h2_gadget(tape, sha_tables, tables["byte"], keymat,
+                                  key_commit)
+    km_pool, km_at = _stride_pool(tape, km_strides, KEYMAT_BYTES // 4, "cb_km")
+    g_key = pool_gather(tape, km_pool, "cb_km_key",
+                        [km_at(p) for p in range(16)])
+    g_iv = {"in": pool_gather(tape, km_pool, "cb_km_ivin",
+                              [km_at(p) for p in range(16, 28)]),
+            "out": pool_gather(tape, km_pool, "cb_km_ivout",
+                               [km_at(p) for p in range(28, 40)])}
 
     # ---- B1 per direction, wired to that same key ------------------------
     out_tok = {}
@@ -166,7 +169,7 @@ def bind(tape, *, keymat, key_commit, streams, tables=None,
             tape.lincomb([tok], [1], list(toks))
         out_tok[nm] = tok
 
-    return {"tok": out_tok, "keymat": km_bytes,
+    return {"tok": out_tok, "keymat": km_pool,
             "n_claims": len(tape.claims) - n0}
 
 
